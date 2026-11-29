@@ -9,6 +9,8 @@ export type Stats = {
   /** moves -> number of players who finished in that many moves */
   histogram: Record<string, number>;
   top: { name: string; moves: number }[];
+  /** Latest first solves, newest first. */
+  recent: { name: string; moves: number; at: number }[];
 };
 
 export type Streak = { current: number; best: number; solved: number };
@@ -26,6 +28,9 @@ export type InitResponse = {
   streak: Streak;
   todayPostId: string | null;
 };
+
+/** The best recorded solve, only handed to someone who has solved the room themselves. */
+export type ReplayResponse = { name: string; path: string } | null;
 
 export type SolveRequest = { path: string };
 export type SolveResponse = {

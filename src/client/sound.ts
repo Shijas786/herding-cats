@@ -94,7 +94,36 @@ export const playSlide = (movedCats: readonly number[]): void => {
   if (who !== undefined && Math.random() < 0.4)
     meow(PITCH[who % PITCH.length] ?? 620, 0.05);
 };
-export const playNap = (): void => tone(330, 0.12, 0.25, 'sine', 0.1);
+/** A low rumble pulsing about 25 times a second: a cat settling into its bed. */
+export const playNap = (): void => {
+  if (muted) return;
+  try {
+    ctx ??= new AudioContext();
+    const t = ctx.currentTime + 0.12;
+    const osc = ctx.createOscillator();
+    const lfo = ctx.createOscillator();
+    const depth = ctx.createGain();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 55;
+    lfo.frequency.value = 25;
+    depth.gain.value = 0.06;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.07, t + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 400;
+    lfo.connect(depth).connect(g.gain);
+    osc.connect(filter).connect(g).connect(ctx.destination);
+    osc.start(t);
+    lfo.start(t);
+    osc.stop(t + 0.75);
+    lfo.stop(t + 0.75);
+  } catch {
+    // Audio is a nicety; never let it break the game.
+  }
+};
 export const playBump = (): void => tone(90, 0, 0.08, 'sine', 0.15);
 export const playWin = (cats: number): void => {
   [523, 659, 784, 1047].forEach((f, i) =>

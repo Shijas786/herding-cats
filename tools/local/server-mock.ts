@@ -48,6 +48,13 @@ export const redis = {
     ms.forEach((m) => zset(k).set(m.member, m.score));
     return ms.length;
   },
+  zRemRangeByRank: async (k: string, start: number, stop: number) => {
+    const all = [...zset(k)].sort((a, b) => a[1] - b[1]);
+    const end = stop < 0 ? all.length + stop : stop;
+    const doomed = all.slice(start, end + 1);
+    doomed.forEach(([m]) => zset(k).delete(m));
+    return doomed.length;
+  },
   zCard: async (k: string) => zset(k).size,
   zRange: async (k: string, start: number, stop: number) => {
     const all = [...zset(k)]

@@ -28,6 +28,7 @@ type Props = {
   onReplay: () => void;
   onToday: (() => void) | null;
   onFlair: () => void;
+  onWatch: (() => void) | null;
   onClose: () => void;
 };
 
@@ -42,6 +43,7 @@ export const Results = ({
   onReplay,
   onToday,
   onFlair,
+  onWatch,
   onClose,
 }: Props) => {
   const [clock, setClock] = useState(untilNextRoom);
@@ -124,6 +126,14 @@ export const Results = ({
             </button>
           )}
         </div>
+        {onWatch && (
+          <button className="btn watch" onClick={onWatch}>
+            {stats.top[0]?.name === init.username
+              ? 'Watch your winning solve again'
+              : `Watch the best solve${stats.top[0] ? ` by u/${stats.top[0].name}` : ''}`}
+          </button>
+        )}
+
         {loggedIn && (
           <div className="card rank">
             <div>

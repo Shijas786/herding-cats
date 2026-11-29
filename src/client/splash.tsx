@@ -7,6 +7,7 @@ import type { InitResponse } from '../shared/api';
 import { starsFor } from '../shared/game';
 import { Flame, Paw, Star } from './icons';
 import { Logo } from './art';
+import { Ticker } from './Ticker';
 import { Board } from './Board';
 import { ApiFailure, call } from './api';
 
@@ -59,17 +60,12 @@ export const Splash = () => {
             </>
           )}
         </button>
-        <p>
-          {stats.players > 0
-            ? `${stats.players} herder${stats.players === 1 ? '' : 's'} so far`
-            : 'Be the first herder today'}
-          {init.streak.current > 0 && (
-            <>
-              {' '}
-              · <Flame /> {init.streak.current} day streak
-            </>
-          )}
-        </p>
+        <Ticker stats={stats} />
+        {init.streak.current > 0 && (
+          <p>
+            <Flame /> {init.streak.current} day streak
+          </p>
+        )}
       </div>
     </div>
   );
