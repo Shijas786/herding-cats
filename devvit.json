@@ -1,6 +1,6 @@
 {
   "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
-  "name": "herding-cats",
+  "name": "herd-the-cats",
   "post": {
     "dir": "dist/client",
     "entrypoints": {
@@ -46,7 +46,13 @@
   "permissions": {
     "redis": true,
     "reddit": {
-      "asUser": ["SUBMIT_POST", "SUBMIT_COMMENT"]
+      "asUser": [
+        "SUBMIT_POST",
+        "SUBMIT_COMMENT"
+      ]
     }
+  },
+  "dev": {
+    "subreddit": "herd_the_cats_dev"
   }
 }
