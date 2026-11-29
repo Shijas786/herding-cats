@@ -130,7 +130,7 @@ const Game = ({ init }: { init: InitResponse }) => {
   );
 
   const undo = () => {
-    if (solved || history.length < 2) return;
+    if (solved || watching || history.length < 2) return;
     setLastDir(null);
     setHistory((h) => h.slice(0, -1));
     setPath((p) => p.slice(0, -1));
@@ -146,7 +146,7 @@ const Game = ({ init }: { init: InitResponse }) => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Shortcuts belong to the board only: never while building a room or reading results.
-      if (building || sheet) return;
+      if (building || sheet || watching) return;
       const dir = KEYS[e.key];
       if (dir) {
         e.preventDefault();
