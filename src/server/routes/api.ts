@@ -3,6 +3,7 @@ import { context, reddit, redis } from '@devvit/web/server';
 import type {
   ApiError,
   InitResponse,
+  ReplayResponse,
   Result,
   RoomResponse,
   ShareResponse,
@@ -27,12 +28,14 @@ import { keys, loadPost, mondayOf, postUrl, savePost } from '../core/post';
 export const api = new Hono();
 
 const MAX_PATH = 400;
+const RECENT = 8;
 
 const getStats = async (postId: string): Promise<Stats> => {
-  const [histogram, top, players] = await Promise.all([
+  const [histogram, top, players, recent] = await Promise.all([
     redis.hGetAll(keys.histogram(postId)),
     redis.zRange(keys.results(postId), 0, 9),
     redis.zCard(keys.results(postId)),
+    redis.zRange(keys.recent(postId), -RECENT, -1),
   ]);
   const counts: Record<string, number> = {};
   for (const [moves, n] of Object.entries(histogram)) counts[moves] = Number(n);
@@ -43,6 +46,14 @@ const getStats = async (postId: string): Promise<Stats> => {
       name: member,
       moves: Math.floor(score),
     })),
+    recent: recent.reverse().map(({ member, score }) => {
+      const cut = member.lastIndexOf(':');
+      return {
+        name: member.slice(0, cut),
+        moves: Number(member.slice(cut + 1)),
+        at: score,
+      };
+    }),
   };
 };
 
@@ -140,8 +151,13 @@ api.post('/solve', async (c) => {
           score: moves + tie,
         }),
         redis.hIncrBy(keys.histogram(postId), String(moves), 1),
+        redis.zAdd(keys.recent(postId), {
+          member: `${username}:${moves}`,
+          score: Date.now(),
+        }),
         redis.hIncrBy(keys.user(username), 'solved', 1),
       ]);
+      await redis.zRemRangeByRank(keys.recent(postId), 0, -(RECENT + 1));
       if (rec.kind === 'daily' && rec.date === today) {
         const u = await redis.hGetAll(keys.user(username));
         if (u.last !== today) {
@@ -167,6 +183,33 @@ api.post('/solve', async (c) => {
 });
 
 /** Posts the player's spoiler-free score as a comment. Only ever called from an explicit button. */
+api.get('/stats', async (c) => {
+  const { postId } = context;
+  if (!postId) return c.json<ApiError>(fail('postId is required'), 400);
+  return c.json<Stats>(await getStats(postId));
+});
+
+/** Hands over the best solve, but only to someone who proves they solved the room too. */
+api.post('/replay', async (c) => {
+  const { postId } = context;
+  if (!postId) return c.json<ApiError>(fail('postId is required'), 400);
+  const body: { path?: unknown } = await c.req.json();
+  const path =
+    typeof body.path === 'string' && body.path.length <= MAX_PATH
+      ? parsePath(body.path)
+      : null;
+  const rec = await loadPost(postId);
+  if (!rec || !path || !verify(rec.puzzle, path))
+    return c.json<ApiError>(fail('Herd the cats first'), 400);
+  const [best] = await redis.zRange(keys.results(postId), 0, 0);
+  const bestPath = best
+    ? await redis.hGet(keys.paths(postId), best.member)
+    : undefined;
+  return c.json<ReplayResponse>(
+    best && bestPath ? { name: best.member, path: bestPath } : null
+  );
+});
+
 api.post('/share', async (c) => {
   const { postId } = context;
   if (!postId) return c.json<ApiError>(fail('postId is required'), 400);

@@ -27,6 +27,8 @@ One swipe tilts the whole room and **every cat slides at once** until it bumps i
 ## What makes it Reddit-y
 
 - **See how everyone did**: after solving you get the community's move histogram, your percentile and the top herders of the day.
+- **The post feels alive**: a live ticker shows who just herded the room and in how many moves.
+- **Watch the best solve**: once you have solved a room, replay the day's best solve tilt by tilt on your own board.
 - **Comment my score**: one explicit tap posts a spoiler-free score line to the post's comments from your account.
 - **Build a room**: a touch-friendly editor with a live solver that tells you the par, or that your room cannot be solved. Publishing creates a new playable post from your account.
 - **Wear as flair**: one tap sets your rank and streak as your flair in the subreddit.

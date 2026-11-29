@@ -26,6 +26,7 @@ export const keys = {
   results: (postId: string) => `results:${postId}`,
   paths: (postId: string) => `paths:${postId}`,
   histogram: (postId: string) => `histogram:${postId}`,
+  recent: (postId: string) => `recent:${postId}`,
   user: (name: string) => `user:${name}`,
   week: (monday: string) => `week:${monday}`,
   locks: 'locks:daily',

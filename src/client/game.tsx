@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { navigateTo, showToast } from '@devvit/web/client';
 import type {
   InitResponse,
+  ReplayResponse,
   Result,
   ShareResponse,
   SolveResponse,
@@ -27,6 +28,7 @@ import {
   setMuted,
 } from './sound';
 import { Confetti } from './art';
+import { Ticker } from './Ticker';
 
 const KEYS: Record<string, Dir> = {
   ArrowUp: 'U',
@@ -76,6 +78,7 @@ const Game = ({ init }: { init: InitResponse }) => {
   const [muted, setMute] = useState(isMuted);
   const [lastDir, setLastDir] = useState<Dir | null>(null);
   const [fresh, setFresh] = useState(false);
+  const [watching, setWatching] = useState<string | null>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
 
   const cats = history[history.length - 1] ?? room.cats;
@@ -106,7 +109,7 @@ const Game = ({ init }: { init: InitResponse }) => {
 
   const move = useCallback(
     (dir: Dir) => {
-      if (solved || building || sheet) return;
+      if (solved || building || sheet || watching) return;
       const next = tilt(room, cats, dir);
       if (same(next, cats)) {
         playBump();
@@ -123,11 +126,11 @@ const Game = ({ init }: { init: InitResponse }) => {
       setPath(full);
       if (isSolved(room, next)) void finish(full);
     },
-    [building, cats, finish, path, room, sheet, solved]
+    [building, cats, finish, path, room, sheet, solved, watching]
   );
 
   const undo = () => {
-    if (solved || history.length < 2) return;
+    if (solved || watching || history.length < 2) return;
     setLastDir(null);
     setHistory((h) => h.slice(0, -1));
     setPath((p) => p.slice(0, -1));
@@ -143,7 +146,7 @@ const Game = ({ init }: { init: InitResponse }) => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Shortcuts belong to the board only: never while building a room or reading results.
-      if (building || sheet) return;
+      if (building || sheet || watching) return;
       const dir = KEYS[e.key];
       if (dir) {
         e.preventDefault();
@@ -153,6 +156,65 @@ const Game = ({ init }: { init: InitResponse }) => {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      call<Stats>('/api/stats')
+        .then(setStats)
+        .catch(() => undefined);
+    }, 20000);
+    return () => clearInterval(id);
+  }, []);
+
+  /** Plays the best recorded solve back on the board, one tilt at a time. */
+  const watchBest = async () => {
+    if (!result) return;
+    try {
+      const best = await call<ReplayResponse>('/api/replay', {
+        path: result.path,
+      });
+      const steps = best ? parsePath(best.path) : null;
+      if (!best || !steps) {
+        showToast('No replay yet');
+        return;
+      }
+      setSheet(false);
+      setFresh(false);
+      setWatching(best.name);
+      setHistory([room.cats]);
+      setPath([]);
+      setLastDir(null);
+      let at = 0;
+      const id = setInterval(() => {
+        const dir = steps[at];
+        if (!dir) {
+          clearInterval(id);
+          playWin(room.cats.length);
+          setFresh(true);
+          setTimeout(() => {
+            setWatching(null);
+            setSheet(true);
+          }, 1200);
+          return;
+        }
+        at += 1;
+        setHistory((h) => {
+          const before = h[h.length - 1] ?? room.cats;
+          const next = tilt(room, before, dir);
+          playSlide(next.flatMap((c, i) => (c === before[i] ? [] : [i])));
+          return [...h, next];
+        });
+        setLastDir(dir);
+        setPath((p) => [...p, dir]);
+      }, 620);
+    } catch (error) {
+      showToast(
+        error instanceof ApiFailure
+          ? error.message
+          : 'Could not load the replay'
+      );
+    }
+  };
 
   const flair = async () => {
     try {
@@ -220,7 +282,11 @@ const Game = ({ init }: { init: InitResponse }) => {
         <div className={`moves ${moves > room.par ? 'over' : ''}`}>
           {moves} <span>moves · par {room.par}</span>
         </div>
-        <span className="chip">{stats.players} herded today</span>
+        {watching ? (
+          <span className="chip ticker">Watching u/{watching}</span>
+        ) : (
+          <Ticker stats={stats} />
+        )}
       </div>
       <div
         className="stage"
@@ -259,24 +325,30 @@ const Game = ({ init }: { init: InitResponse }) => {
         </Board>
       </div>
       <p className="hint">
-        {solved
-          ? 'All cats napping.'
-          : moves === 0
-            ? 'Swipe to tilt the room. Every cat slides until it bumps something. Park them all on cushions.'
-            : result
-              ? 'Replaying for fun. Your first solve is the one that counts.'
-              : 'Fewer moves, more stars. Only your first solve counts.'}
+        {watching
+          ? `Replaying u/${watching}'s solve, one tilt at a time.`
+          : solved
+            ? 'All cats napping.'
+            : moves === 0
+              ? 'Swipe to tilt the room. Every cat slides until it bumps something. Park them all on cushions.'
+              : result
+                ? 'Replaying for fun. Your first solve is the one that counts.'
+                : 'Fewer moves, more stars. Only your first solve counts.'}
       </p>
       <div className="controls">
         <div className="side">
           <button
             className="btn"
             onClick={undo}
-            disabled={solved || moves === 0}
+            disabled={solved || moves === 0 || watching !== null}
           >
             Undo
           </button>
-          <button className="btn" onClick={reset} disabled={moves === 0}>
+          <button
+            className="btn"
+            onClick={reset}
+            disabled={moves === 0 || watching !== null}
+          >
             Reset
           </button>
         </div>
@@ -341,6 +413,7 @@ const Game = ({ init }: { init: InitResponse }) => {
               : null
           }
           onFlair={() => void flair()}
+          onWatch={stats.players > 0 ? () => void watchBest() : null}
           onClose={() => setSheet(false)}
         />
       )}
